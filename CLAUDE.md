@@ -41,8 +41,19 @@ outputs visible before hand-in.
 
 ## Decisions already made (do not undo without a reason)
 
-- Trending score = views today / max(1, mean of the 3 days before); window `rangeBetween(-3,-1)`
-  over day numbers, so missing days count as 0. First 3 days get no score.
+- Trending score = views today / max(floor, mean of the 3 days before); window
+  `rangeBetween(-3,-1)` over day numbers, so missing days count as 0. First 3 days get no score.
+  floor = max(1, 1 view per million of the edition's views that day) (`FLOOR_PER_MILLION`):
+  without it English was topped by pages going from 0 to ~3,000 views (×3,000) instead of real
+  stories (Eamonn Holmes 361,518 views vs 573 usual). Swahili's floor stays 1.
+- Ingest and daily totals each shuffle once: `repartition(date, edition, hour)` before the
+  `groupBy` (groups lie inside a partition). The two-shuffle version filled the disk with 13 GB
+  of spill on English and crashed. Run steps as separate processes on this laptop
+  (`--steps ingest`, then `daily`, ...) so each one's spill is deleted; clear
+  `%TEMP%\blockmgr-*` after a crash.
+- Scraping: 200 articles, 67 en / 67 fr / 66 sw, round robin over editions, ranked like the
+  top 20 and continued past rank 20 (`scrape.ranked_candidates`). Check: ranked_candidates(20)
+  in pandas reproduces Spark's top 20 exactly (120/120 titles, same ranks).
 - Daily totals use only hours of the day present on every day (`common_hours`), so a partial
   day is not compared with full days. `MIN_VIEWS` (30 per full day) scales with those hours.
 - Bot filter: > 60% of a day's views in one hour = suspected bot, kept out of the top 20.
@@ -50,7 +61,10 @@ outputs visible before hand-in.
   namespace name of the edition removed (names from the dumps siteinfo file, **not the API**:
   robots.txt disallows `/w/`); main page removed; Armenian namespaces also removed on `am`.
 - `related()` correlates log1p(article views / edition views that hour), from sums
-  (Σx, Σx², Σxy) so missing hours need no filling; only articles with ≥ 100 views in the data.
+  (Σx, Σx², Σxy) so missing hours need no filling; series built per edition, only for
+  articles with ≥ 2,000 (en), 500 (fr), 100 (others) views in the data.
+- Results of the run on 11 Dec: 117 files, 6.0 GB gzip → 3.5 GB Parquet, 259.5 M article-hours,
+  ingest 16 min; 21 hours of the day common to all days; 4,141 candidates dropped as bots.
 - Parquet files are sorted by title inside each file, so one-article lookups skip row groups.
 - English is ~1,700× Swahili (2.1 M vs 1.2 k rows per hour). One hour of en+fr+sw: 2.4 M rows,
   39 MB Parquet, 81 s on this 12-core laptop.

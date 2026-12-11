@@ -1,0 +1,16 @@
+{"at": "2026-12-11T17:53:40+00:00", "step": "ingest: raw text -> hourly parquet", "seconds": 970.3}
+{"at": "2026-12-11T17:53:45+00:00", "step": "sizes", "raw_files": 117, "raw_gz_mb": 5994.1, "hourly_parquet_mb": 3469.3, "hourly_rows": 259529009}
+{"at": "2026-12-11T17:54:02+00:00", "step": "cleaning", "hour_checked": "2026-12-06 00h", "views_all_codes": 9114669, "views_kept": 8778777, "share_removed": 0.0369}
+{"at": "2026-12-11T17:54:53+00:00", "step": "hours used for daily totals", "n_hours": 21, "hours": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21]}
+{"at": "2026-12-11T17:58:47+00:00", "step": "daily totals", "seconds": 233.2}
+{"at": "2026-12-11T18:00:48+00:00", "step": "trending scores (window function)", "seconds": 81.4}
+{"at": "2026-12-11T18:00:50+00:00", "step": "days with a trending score", "days": 2}
+{"at": "2026-12-11T18:00:58+00:00", "step": "minimum views", "hours_per_day": 21, "min_views": 26}
+{"at": "2026-12-11T18:01:07+00:00", "step": "top 20 per edition per day", "seconds": 8.9}
+{"at": "2026-12-11T18:01:09+00:00", "step": "bot filter", "candidates_dropped_as_bot": 4141}
+{"at": "2026-12-11T18:02:12+00:00", "step": "hour-of-day shares", "seconds": 28.5}
+{"at": "2026-12-11T18:07:38+00:00", "step": "trending scores (window function)", "seconds": 99.1}
+{"at": "2026-12-11T18:07:41+00:00", "step": "days with a trending score", "days": 2}
+{"at": "2026-12-11T18:07:52+00:00", "step": "minimum views", "hours_per_day": 21, "min_views": 26}
+{"at": "2026-12-11T18:08:02+00:00", "step": "top 20 per edition per day", "seconds": 9.5}
+{"at": "2026-12-11T18:08:03+00:00", "step": "bot filter", "candidates_dropped_as_bot": 4141}

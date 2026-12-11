@@ -37,7 +37,7 @@ def topics():
         color=alt.Color("topic:N", scale=TOPIC_SCALE, legend=alt.Legend(orient="top", title=None)),
         order="order:Q",
         tooltip=["language", "topic", alt.Tooltip("share:Q", format=".0%")],
-    ).properties(height=36 * len(share) + 60), width="stretch")
+    ).properties(height=56 * len(share) + 70), width="stretch")
     ui.note("Each bar rests on about 20 labelled articles per edition, so one big story can "
             "move a small edition's bar a lot. Topics come from category keywords: check "
             "a sample by hand before quoting a number.")

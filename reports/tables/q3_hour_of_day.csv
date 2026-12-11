@@ -1,0 +1,4 @@
+edition,language,spoken_in,peak_hour_utc,peak_local,quietest_hour_utc,quietest_local,peak_to_trough,mobile_share,total_views
+sw,Swahili,"Tanzania, Kenya",18,21,1,4,3.3,0.507,144034
+en,English,worldwide,21,21,9,9,1.7,0.649,838162108
+fr,French,"France, West and Central Africa",21,22,5,6,6.9,0.655,69119089

@@ -42,5 +42,6 @@ EDITIONS = {e: ALL_EDITIONS[e]
 # Trending rules (see Stage 2 in the README for why these values).
 MIN_VIEWS = int(os.environ.get("MIN_VIEWS", 30))        # today's views needed to be considered
 BASELINE_DAYS = 3                                       # days before today in the baseline
+FLOOR_PER_MILLION = 1       # baseline never below 1 view per million of the edition's day
 MAX_PEAK_SHARE = 0.6        # more than 60% of a day's views in one hour looks like a bot
 TOP_N = 20

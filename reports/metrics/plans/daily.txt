@@ -1,0 +1,47 @@
+== Physical Plan ==
+AdaptiveSparkPlan (7)
++- Project (6)
+   +- HashAggregate (5)
+      +- HashAggregate (4)
+         +- Exchange (3)
+            +- Filter (2)
+               +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [6]: [hour#0, platform#1, title#2, views#3L, date#4, edition#5]
+Batched: true
+Location: InMemoryFileIndex [file:/C:/Users/IGIRIMPUHWE Dositha/Desktop/wikipedia/data/silver/hourly_views]
+PushedFilters: [In(hour, [0,1,10,11,12,13,14,15,16,17,18,19,2,21,3,4,5,6,7,8,9])]
+ReadSchema: struct<hour:int,platform:string,title:string,views:bigint>
+
+(2) Filter
+Input [6]: [hour#0, platform#1, title#2, views#3L, date#4, edition#5]
+Condition : hour#0 INSET 0, 1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 2, 21, 3, 4, 5, 6, 7, 8, 9
+
+(3) Exchange
+Input [6]: [hour#0, platform#1, title#2, views#3L, date#4, edition#5]
+Arguments: hashpartitioning(edition#5, date#4, title#2, 48), REPARTITION_BY_NUM, [plan_id=251]
+
+(4) HashAggregate
+Input [6]: [hour#0, platform#1, title#2, views#3L, date#4, edition#5]
+Keys [4]: [edition#5, date#4, title#2, hour#0]
+Functions [2]: [sum(views#3L), sum(CASE WHEN (platform#1 = mobile) THEN views#3L ELSE 0 END)]
+Aggregate Attributes [2]: [sum(views#3L)#26L, sum(CASE WHEN (platform#1 = mobile) THEN views#3L ELSE 0 END)#27L]
+Results [6]: [edition#5, date#4, title#2, hour#0, sum(views#3L)#26L AS v#18L, sum(CASE WHEN (platform#1 = mobile) THEN views#3L ELSE 0 END)#27L AS m#19L]
+
+(5) HashAggregate
+Input [6]: [edition#5, date#4, title#2, hour#0, v#18L, m#19L]
+Keys [3]: [edition#5, date#4, title#2]
+Functions [4]: [sum(v#18L), max(v#18L), count(hour#0), sum(m#19L)]
+Aggregate Attributes [4]: [sum(v#18L)#38L, max(v#18L)#39L, count(hour#0)#40L, sum(m#19L)#41L]
+Results [7]: [edition#5, date#4, title#2, sum(v#18L)#38L AS views#28L, max(v#18L)#39L AS peak_hour_views#29L, count(hour#0)#40L AS hours_seen#30L, sum(m#19L)#41L AS mobile_views#31L]
+
+(6) Project
+Output [8]: [edition#5, date#4, title#2, views#28L, peak_hour_views#29L, hours_seen#30L, mobile_views#31L, (cast(peak_hour_views#29L as double) / cast(views#28L as double)) AS peak_share#42]
+Input [7]: [edition#5, date#4, title#2, views#28L, peak_hour_views#29L, hours_seen#30L, mobile_views#31L]
+
+(7) AdaptiveSparkPlan
+Output [8]: [edition#5, date#4, title#2, views#28L, peak_hour_views#29L, hours_seen#30L, mobile_views#31L, peak_share#42]
+Arguments: isFinalPlan=false
+

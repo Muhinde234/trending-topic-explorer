@@ -84,10 +84,12 @@ def shared_subjects(top, arts):
     rows = []
     for a in arts.itertuples():
         key = a.qid or f"{a.edition}:{a.title}"
-        rows.append((key, a.en_title, a.edition, a.title))
+        # an English page has no link to "en": it is the English title itself
+        english = a.title if a.edition == "en" else a.en_title
+        rows.append((key, english, a.edition, a.title))
         for lang, other in json.loads(a.language_links or "{}").items():
             if lang in ours:
-                rows.append((key, a.en_title, lang, other.replace(" ", "_")))
+                rows.append((key, english, lang, other.replace(" ", "_")))
     links = pd.DataFrame(rows, columns=["subject", "en_title", "edition", "title"]).drop_duplicates(
         ["subject", "edition", "title"])
     hits = top.merge(links, on=["edition", "title"])

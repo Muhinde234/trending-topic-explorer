@@ -69,30 +69,46 @@ def read_raw(spark, folder=C.PAGEVIEWS_DIR, editions=None):
         "views")
 
 
-def clean(spark, df):
+def drop_non_articles(spark, df):
     """Drop special pages, files, talk pages etc. and each edition's main page."""
     prefix = F.lower(F.substring_index("title", ":", 1))
     df = df.withColumn("prefix", F.when(F.col("title").contains(":"), prefix))
-    df = (df.join(F.broadcast(not_articles(spark)), ["edition", "prefix"], "left_anti")
-            .join(F.broadcast(main_pages(spark)), ["edition", "title"], "left_anti")
-            .where((F.col("title") != "") & (F.col("title") != "-"))
-            .drop("prefix"))
-    # "A%20B" and "A_B" are the same article after decoding: add them up.
-    return df.groupBy("date", "hour", "edition", "platform", "title").agg(F.sum("views").alias("views"))
+    return (df.join(F.broadcast(not_articles(spark)), ["edition", "prefix"], "left_anti")
+              .join(F.broadcast(main_pages(spark)), ["edition", "title"], "left_anti")
+              .where((F.col("title") != "") & (F.col("title") != "-"))
+              .drop("prefix"))
+
+
+def clean(spark, df):
+    """Articles only, and "A%20B" and "A_B" (the same article once decoded) added up."""
+    return (drop_non_articles(spark, df)
+            .groupBy("date", "hour", "edition", "platform", "title").agg(F.sum("views").alias("views")))
+
+
+def hourly_table(spark, raw, n_partitions):
+    """Clean, then add up duplicate titles, with a single shuffle of the data.
+
+    Rows are first spread by (date, edition, hour): every group of the sum lies inside one
+    of those, so Spark adds them up without shuffling again. (Grouping first, then
+    repartitioning for the write, shuffled ~280 million English rows twice and filled the
+    disk with 13 GB of spill.) One partition per hour also gives Parquet files of tens of
+    MB, and sorting each by title lets a reader looking for one article (the dashboard)
+    skip almost every row group using the min/max statistics.
+    """
+    df = drop_non_articles(spark, raw)
+    return (df.repartition(n_partitions, "date", "edition", "hour")
+              .groupBy("date", "hour", "edition", "platform", "title")
+              .agg(F.sum("views").alias("views"))
+              .sortWithinPartitions("title"))
 
 
 def step_ingest(spark, editions=None):
+    files = sorted(C.PAGEVIEWS_DIR.glob("pageviews-*.gz"))
     raw = read_raw(spark, editions=editions)
-    hourly = clean(spark, raw)
+    hourly = hourly_table(spark, raw, n_partitions=max(48, 2 * len(files)))
     save_plan(hourly, "ingest")
     with timed("ingest: raw text -> hourly parquet"):
-        # by hour too: English has ~2 million rows an hour, so one file per day and edition
-        # would be written by a single task; per hour gives files of tens of MB
-        # sorted by title, each file's min/max statistics let a reader looking for one
-        # article (the dashboard) skip almost every row group
-        (hourly.repartition("date", "edition", "hour").sortWithinPartitions("title")
-               .write.mode("overwrite").partitionBy("date", "edition").parquet(str(C.HOURLY)))
-    files = sorted(C.PAGEVIEWS_DIR.glob("pageviews-*.gz"))
+        hourly.write.mode("overwrite").partitionBy("date", "edition").parquet(str(C.HOURLY))
     out = spark.read.parquet(str(C.HOURLY))
     record("sizes",
            raw_files=len(files),
@@ -128,32 +144,43 @@ def step_daily(spark):
     hours = common_hours(hourly)
     record("hours used for daily totals", n_hours=len(hours), hours=hours)
     hourly = hourly.where(F.col("hour").isin(hours))
-    # desktop + mobile per hour, then per day; keep the biggest hour to spot bots
-    per_hour = hourly.groupBy("edition", "date", "title", "hour").agg(F.sum("views").alias("v"))
-    daily = (per_hour.groupBy("edition", "date", "title")
+    # One shuffle: rows spread by (edition, date, title), so the per-hour sum (desktop +
+    # mobile, to find the biggest hour and spot bots) and the per-day sum both run inside a
+    # partition. Mobile views are counted in the same pass instead of a separate join.
+    mobile = F.when(F.col("platform") == "mobile", F.col("views")).otherwise(0)
+    n = int(spark.conf.get("spark.sql.shuffle.partitions"))
+    daily = (hourly.repartition(n, "edition", "date", "title")
+             .groupBy("edition", "date", "title", "hour")
+             .agg(F.sum("views").alias("v"), F.sum(mobile).alias("m"))
+             .groupBy("edition", "date", "title")
              .agg(F.sum("v").alias("views"), F.max("v").alias("peak_hour_views"),
-                  F.count("hour").alias("hours_seen")))
-    mobile = (hourly.where("platform = 'mobile'").groupBy("edition", "date", "title")
-              .agg(F.sum("views").alias("mobile_views")))
-    daily = (daily.join(mobile, ["edition", "date", "title"], "left")
-             .fillna(0, ["mobile_views"])
+                  F.count("hour").alias("hours_seen"), F.sum("m").alias("mobile_views"))
              .withColumn("peak_share", F.col("peak_hour_views") / F.col("views")))
+    save_plan(daily, "daily")
     with timed("daily totals"):
-        (daily.repartition("edition", "date").sortWithinPartitions("title")
+        (daily.sortWithinPartitions("title")
               .write.mode("overwrite").partitionBy("edition").parquet(str(C.DAILY)))
 
 
 def trending_scores(daily):
-    """Today's views / mean of the 3 days before (a missing day counts as 0 views)."""
+    """Today's views / mean of the 3 days before (a missing day counts as 0 views).
+
+    The mean is never taken below FLOOR_PER_MILLION views per million of the edition's
+    views that day: on English (~140 million a day) an article going from 0 to 3,000 views
+    is not news, while on Swahili (~25,000 a day) the floor stays at 1 view.
+    """
     day = F.datediff("date", F.lit("1970-01-01"))
     w = (Window.partitionBy("edition", "title").orderBy(day)
          .rangeBetween(-C.BASELINE_DAYS, -1))       # by date, so gaps are handled correctly
+    edition_day = Window.partitionBy("edition", "date")
     first_day = daily.agg(F.min("date")).first()[0]
+    floor = F.greatest(F.lit(1.0), F.sum("views").over(edition_day) * C.FLOOR_PER_MILLION / 1e6)
     return (daily
             .withColumn("baseline", F.coalesce(F.sum("views").over(w), F.lit(0)) / C.BASELINE_DAYS)
+            .withColumn("floor", floor)
             # a baseline needs 3 full days of history
             .where(F.datediff("date", F.lit(first_day)) >= C.BASELINE_DAYS)
-            .withColumn("score", F.col("views") / F.greatest("baseline", F.lit(1.0)))
+            .withColumn("score", F.col("views") / F.greatest("baseline", "floor"))
             .withColumn("suspected_bot", F.col("peak_share") > C.MAX_PEAK_SHARE))
 
 

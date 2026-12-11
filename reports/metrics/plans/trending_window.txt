@@ -1,0 +1,70 @@
+== Physical Plan ==
+AdaptiveSparkPlan (13)
++- Project (12)
+   +- Project (11)
+      +- Window (10)
+         +- Sort (9)
+            +- Exchange (8)
+               +- Project (7)
+                  +- Filter (6)
+                     +- Window (5)
+                        +- Sort (4)
+                           +- Exchange (3)
+                              +- Project (2)
+                                 +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [8]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7]
+Batched: true
+Location: InMemoryFileIndex [file:/C:/Users/IGIRIMPUHWE Dositha/Desktop/wikipedia/data/silver/daily_views]
+ReadSchema: struct<date:date,title:string,views:bigint,peak_hour_views:bigint,hours_seen:bigint,mobile_views:bigint,peak_share:double>
+
+(2) Project
+Output [9]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, datediff(date#0, 1970-01-01) AS _w0#24]
+Input [8]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7]
+
+(3) Exchange
+Input [9]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, _w0#24]
+Arguments: hashpartitioning(edition#7, title#1, 48), ENSURE_REQUIREMENTS, [plan_id=76]
+
+(4) Sort
+Input [9]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, _w0#24]
+Arguments: [edition#7 ASC NULLS FIRST, title#1 ASC NULLS FIRST, _w0#24 ASC NULLS FIRST], false, 0
+
+(5) Window
+Input [9]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, _w0#24]
+Arguments: [sum(views#2L) windowspecdefinition(edition#7, title#1, _w0#24 ASC NULLS FIRST, specifiedwindowframe(RangeFrame, -3, -1)) AS _we0#25L], [edition#7, title#1], [_w0#24 ASC NULLS FIRST]
+
+(6) Filter
+Input [10]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, _w0#24, _we0#25L]
+Condition : (isnotnull(date#0) AND (datediff(date#0, 2026-12-06) >= 3))
+
+(7) Project
+Output [9]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, (cast(coalesce(_we0#25L, 0) as double) / 3.0) AS baseline#22]
+Input [10]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, _w0#24, _we0#25L]
+
+(8) Exchange
+Input [9]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, baseline#22]
+Arguments: hashpartitioning(edition#7, date#0, 48), ENSURE_REQUIREMENTS, [plan_id=82]
+
+(9) Sort
+Input [9]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, baseline#22]
+Arguments: [edition#7 ASC NULLS FIRST, date#0 ASC NULLS FIRST], false, 0
+
+(10) Window
+Input [9]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, baseline#22]
+Arguments: [sum(views#2L) windowspecdefinition(edition#7, date#0, specifiedwindowframe(RowFrame, unboundedpreceding$(), unboundedfollowing$())) AS _we0#28L], [edition#7, date#0]
+
+(11) Project
+Output [10]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, baseline#22, greatest(1.0, (cast(_we0#28L as double) / 1000000.0)) AS floor#26]
+Input [10]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, baseline#22, _we0#28L]
+
+(12) Project
+Output [12]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, baseline#22, floor#26, (cast(views#2L as double) / greatest(baseline#22, floor#26)) AS score#29, (peak_share#6 > 0.6) AS suspected_bot#30]
+Input [10]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, baseline#22, floor#26]
+
+(13) AdaptiveSparkPlan
+Output [12]: [date#0, title#1, views#2L, peak_hour_views#3L, hours_seen#4L, mobile_views#5L, peak_share#6, edition#7, baseline#22, floor#26, score#29, suspected_bot#30]
+Arguments: isFinalPlan=false
+

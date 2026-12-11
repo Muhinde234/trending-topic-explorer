@@ -1,8 +1,8 @@
 == Physical Plan ==
 AdaptiveSparkPlan (20)
-+- HashAggregate (19)
-   +- Exchange (18)
-      +- HashAggregate (17)
++- Sort (19)
+   +- HashAggregate (18)
+      +- Exchange (17)
          +- Project (16)
             +- BroadcastHashJoin LeftAnti BuildRight (15)
                :- Project (11)
@@ -58,7 +58,7 @@ Condition : (isnotnull(edition#15) AND isnotnull(prefix#16))
 
 (9) BroadcastExchange
 Input [2]: [edition#15, prefix#16]
-Arguments: HashedRelationBroadcastMode(List(input[0, string, false], input[1, string, false]),false), [plan_id=57]
+Arguments: HashedRelationBroadcastMode(List(input[0, string, false], input[1, string, false]),false), [plan_id=65]
 
 (10) BroadcastHashJoin
 Left keys [2]: [edition#11, prefix#14]
@@ -80,7 +80,7 @@ Condition : (((NOT (title#18 = ) AND NOT (title#18 = -)) AND isnotnull(edition#1
 
 (14) BroadcastExchange
 Input [2]: [edition#17, title#18]
-Arguments: HashedRelationBroadcastMode(List(input[0, string, false], input[1, string, false]),false), [plan_id=61]
+Arguments: HashedRelationBroadcastMode(List(input[0, string, false], input[1, string, false]),false), [plan_id=69]
 
 (15) BroadcastHashJoin
 Left keys [2]: [edition#11, title#13]
@@ -92,23 +92,20 @@ Join condition: None
 Output [6]: [edition#11, title#13, date#10, hour#9, platform#12, views#7]
 Input [6]: [date#10, hour#9, edition#11, platform#12, title#13, views#7]
 
-(17) HashAggregate
+(17) Exchange
 Input [6]: [edition#11, title#13, date#10, hour#9, platform#12, views#7]
-Keys [5]: [date#10, hour#9, edition#11, platform#12, title#13]
-Functions [1]: [partial_sum(views#7)]
-Aggregate Attributes [1]: [sum#29L]
-Results [6]: [date#10, hour#9, edition#11, platform#12, title#13, sum#30L]
+Arguments: hashpartitioning(date#10, edition#11, hour#9, 234), REPARTITION_BY_NUM, [plan_id=72]
 
-(18) Exchange
-Input [6]: [date#10, hour#9, edition#11, platform#12, title#13, sum#30L]
-Arguments: hashpartitioning(date#10, hour#9, edition#11, platform#12, title#13, 16), ENSURE_REQUIREMENTS, [plan_id=66]
-
-(19) HashAggregate
-Input [6]: [date#10, hour#9, edition#11, platform#12, title#13, sum#30L]
+(18) HashAggregate
+Input [6]: [edition#11, title#13, date#10, hour#9, platform#12, views#7]
 Keys [5]: [date#10, hour#9, edition#11, platform#12, title#13]
 Functions [1]: [sum(views#7)]
 Aggregate Attributes [1]: [sum(views#7)#26L]
 Results [6]: [date#10, hour#9, edition#11, platform#12, title#13, sum(views#7)#26L AS views#19L]
+
+(19) Sort
+Input [6]: [date#10, hour#9, edition#11, platform#12, title#13, views#19L]
+Arguments: [title#13 ASC NULLS FIRST], false, 0
 
 (20) AdaptiveSparkPlan
 Output [6]: [date#10, hour#9, edition#11, platform#12, title#13, views#19L]

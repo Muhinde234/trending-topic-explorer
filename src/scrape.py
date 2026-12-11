@@ -35,15 +35,39 @@ def article_url(edition, title):
 
 
 def choose(n=200):
-    """About n articles spread over editions: per edition, the best-ranked trending titles."""
-    top = pd.read_parquet(C.TOP20)
-    best = (top.groupby(["edition", "title"])
+    """About n articles spread over editions: per edition, the best-ranked trending titles.
+
+    The top 20 lists hold at most 3 editions x 2 days x 20 = 120 titles, fewer once a title
+    trends on both days, so we rank further down the same scores (same bot filter and
+    minimum views as the top 20) until there are n.
+    """
+    top = ranked_candidates(depth=60)
+    best = (top.groupby(["edition", "title"], observed=True)
                .agg(best_rank=("rank", "min"), views=("views", "max"), days=("date", "nunique"))
                .reset_index()
                .sort_values(["best_rank", "views"], ascending=[True, False]))
-    best["order"] = best.groupby("edition").cumcount()
+    best["order"] = best.groupby("edition", observed=True).cumcount()
     # take round by round (every edition's #1, then every #2 ...) so small editions get a share
     return best.sort_values(["order", "best_rank", "views"], ascending=[True, True, False]).head(n)
+
+
+def min_views_used():
+    """The minimum views the last Spark run used for the top 20 (from its metrics)."""
+    path = C.METRICS / "metrics.jsonl"
+    rows = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+    used = [r["min_views"] for r in rows if r.get("step") == "minimum views"]
+    return used[-1] if used else C.MIN_VIEWS
+
+
+def ranked_candidates(depth):
+    """The `depth` best trending articles per edition and day, ranked like the top 20."""
+    cols = ["edition", "date", "title", "views", "score"]
+    df = pd.read_parquet(C.TRENDING, columns=cols, filters=[
+        ("suspected_bot", "=", False), ("views", ">=", min_views_used())])
+    df = df[df["edition"].astype(str).isin(list(C.EDITIONS))]
+    df = df.sort_values(["score", "views"], ascending=False)
+    df["rank"] = df.groupby(["edition", "date"], observed=True).cumcount() + 1
+    return df[df["rank"] <= depth]
 
 
 def saved_pages():

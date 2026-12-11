@@ -103,10 +103,21 @@ def hour_shares():
 
 @st.cache_data(ttl=600)
 def coverage():
-    """One row per day: which hours of the day are in the hourly Parquet."""
+    """One row per day: which hours of the day are in the hourly Parquet.
+
+    Read from the smallest edition only: every downloaded hour has Swahili views too, and
+    reading the hour column of all 259 million rows (English) took over 20 seconds.
+    """
     if not C.HOURLY.exists():
         return None
-    dh = pd.read_parquet(C.HOURLY, columns=["date", "hour"]).drop_duplicates()
+    sizes = {e: sum(f.stat().st_size for f in C.HOURLY.glob(f"date=*/edition={e}/*.parquet"))
+             for e in C.EDITIONS}
+    sizes = {e: s for e, s in sizes.items() if s > 0}
+    if not sizes:
+        return None
+    smallest = min(sizes, key=sizes.get)
+    dh = pd.read_parquet(C.HOURLY, columns=["date", "hour"],
+                         filters=[("edition", "=", smallest)]).drop_duplicates()
     dh["date"] = dh["date"].astype(str)
     return (dh.groupby("date")["hour"]
             .agg(hours="count", hours_utc=lambda s: ", ".join(f"{h:02d}" for h in sorted(s)))
