@@ -18,6 +18,8 @@ HOURLY = SILVER / "hourly_views"             # partitioned by date and edition
 DAILY = SILVER / "daily_views"
 TRENDING = GOLD / "trending_scores"
 TOP20 = GOLD / "top20_trending"
+TOP_HOURLY = GOLD / "top_hourly"             # hourly series of the best trending articles
+TOP_DAILY = GOLD / "top_daily"               # and their daily views, baseline and score
 HOUR_SHARE = GOLD / "hour_of_day_share"
 ARTICLES = SILVER / "articles"               # scraped lead, categories, language links, topic
 

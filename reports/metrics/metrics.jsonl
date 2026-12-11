@@ -14,3 +14,8 @@
 {"at": "2026-12-11T18:07:52+00:00", "step": "minimum views", "hours_per_day": 21, "min_views": 26}
 {"at": "2026-12-11T18:08:02+00:00", "step": "top 20 per edition per day", "seconds": 9.5}
 {"at": "2026-12-11T18:08:03+00:00", "step": "bot filter", "candidates_dropped_as_bot": 4141}
+{"at": "2026-12-11T18:39:22+00:00", "step": "hourly series of the top articles", "seconds": 62.9}
+{"at": "2026-12-11T18:39:25+00:00", "step": "top hourly", "articles": 292, "rows": 21551}
+{"at": "2026-12-11T18:43:44+00:00", "step": "hourly series of the top articles", "seconds": 76.4}
+{"at": "2026-12-11T18:45:12+00:00", "step": "daily series of the top articles", "seconds": 87.5}
+{"at": "2026-12-11T18:45:19+00:00", "step": "top hourly", "articles": 292, "rows": 21551}

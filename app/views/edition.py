@@ -92,16 +92,21 @@ def render():
          f"{int(labelled.sum())} of {len(day)} articles labelled"),
     ])
 
+    spark = D.daily_series(edition, tuple(day["title"]))
+    days = D.coverage()["date"].tolist()
+    highlight = days.index(date) if date in days else None
     ui.section("Top 3")
-    ui.grid([ui.podium_card(edition, r) for r in day.head(3).to_dict("records")], cls="podium")
+    cards = [ui.podium_card(edition, r, color, spark.get(r["title"], []), highlight,
+                            when=f"trending · {D.nice_date(date)}")
+             for r in day.head(3).to_dict("records")]
+    ui.html(f'<div class="podium3">{"".join(cards)}</div>')
 
     ui.section(f"Top {len(day)}")
-    spark = D.daily_series(edition, tuple(day["title"]))
     table = day.assign(
         article=day["title"].map(D.pretty),
         week=day["title"].map(lambda t: spark.get(t, [])),
         link=[D.wiki_url(edition, t) for t in day["title"]],
-        lead=day["lead"].fillna("").str.slice(0, 160))
+        lead=day["lead"].map(ui.clean_lead).str.slice(0, 160))
     st.dataframe(
         table[["rank", "article", "topic", "views", "baseline", "score", "week", "lead", "link"]],
         hide_index=True, width="stretch", height=35 * (len(table) + 1) + 3,

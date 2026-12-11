@@ -30,7 +30,7 @@ streamlit run app/dashboard.py                              # stage 5: the produ
 | Stage | Code | Output |
 |---|---|---|
 | 1 Collect | `src/collect.py` (polite downloader, resumes broken downloads, checks gzip) | `data/bronze/pageviews/*.gz` |
-| 2 Spark | `src/process.py` steps `ingest, daily, trending, hours` | `data/silver/hourly_views` (by date, edition), `data/silver/daily_views`, `data/gold/{trending_scores,top20_trending,hour_of_day_share}` |
+| 2 Spark | `src/process.py` steps `ingest, daily, trending, top_hourly, hours` (`top_hourly` writes small `gold/top_hourly` and `gold/top_daily` for the ~300 best trending articles, so the dashboard never scans the 3.5 GB hourly table) | `data/silver/hourly_views` (by date, edition), `data/silver/daily_views`, `data/gold/{trending_scores,top20_trending,hour_of_day_share}` |
 | 3 Scrape | `src/scrape.py`, `src/topics.py`, starter code in `src/polite.py` | `data/bronze/source=wikipedia/...json.gz`, `data/silver/articles/articles.parquet` |
 | 4 Questions | `src/analysis.py` | `reports/figures/*.png`, `reports/tables/*.csv/.md` |
 | 5 Product | `src/explorer.py` (`trending()`, `related()`), `app/` (Streamlit) | dashboard |

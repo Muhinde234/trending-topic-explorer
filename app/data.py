@@ -3,6 +3,7 @@
 Small gold tables are read with pandas; Spark is only started for related articles.
 """
 import json
+from pathlib import Path
 from urllib.parse import quote
 
 import pandas as pd
@@ -63,14 +64,44 @@ def missing_note(edition):
             "(python -m src.process) has finished, press Reload data in the sidebar.")
 
 
+# where the tables come from ---------------------------------------------------------------
+# The full pipeline output (data/) is never committed. A deployed copy of the app has only
+# app/snapshot/, written by `python -m src.snapshot` (about 300 KB of gold tables).
+
+SNAPSHOT = Path(__file__).with_name("snapshot")
+SOURCES = {
+    "top20": (C.TOP20, "top20.parquet"),
+    "articles": (C.ARTICLES / "articles.parquet", "articles.parquet"),
+    "hour_share": (C.HOUR_SHARE, "hour_share.parquet"),
+    "top_hourly": (C.TOP_HOURLY, "top_hourly.parquet"),
+    "top_daily": (C.TOP_DAILY, "top_daily.parquet"),
+    "metrics": (C.METRICS / "metrics.jsonl", "metrics.jsonl"),
+}
+
+
+def source(name):
+    """The full pipeline output if it exists, else the snapshot copy."""
+    full, snap = SOURCES[name]
+    return full if full.exists() else SNAPSHOT / snap
+
+
+def using_snapshot():
+    return not C.TOP20.exists() and (SNAPSHOT / "top20.parquet").exists()
+
+
+def full_data():
+    """True when the full hourly data is here (needed by related() and Spark)."""
+    return C.HOURLY.exists() and C.DAILY.exists()
+
+
 # tables ----------------------------------------------------------------------------------
 
 @st.cache_data(ttl=600)
 def top20():
     """Top 20 trending per edition per day, with topic and lead when scraped (None if none)."""
-    if not C.TOP20.exists():
+    if not source("top20").exists():
         return None
-    top = ours(pd.read_parquet(C.TOP20))
+    top = ours(pd.read_parquet(source("top20")))
     if top.empty:
         return None
     top["date"] = pd.to_datetime(top["date"]).dt.date.astype(str)
@@ -86,7 +117,7 @@ def top20():
 
 @st.cache_data(ttl=600)
 def articles():
-    path = C.ARTICLES / "articles.parquet"
+    path = source("articles")
     if not path.exists():
         return None
     arts = pd.read_parquet(path)
@@ -95,9 +126,9 @@ def articles():
 
 @st.cache_data(ttl=600)
 def hour_shares():
-    if not C.HOUR_SHARE.exists():
+    if not source("hour_share").exists():
         return None
-    shares = ours(pd.read_parquet(C.HOUR_SHARE))
+    shares = ours(pd.read_parquet(source("hour_share")))
     return shares if not shares.empty else None
 
 
@@ -108,30 +139,43 @@ def coverage():
     Read from the smallest edition only: every downloaded hour has Swahili views too, and
     reading the hour column of all 259 million rows (English) took over 20 seconds.
     """
-    if not C.HOURLY.exists():
+    if C.HOURLY.exists():
+        sizes = {e: sum(f.stat().st_size for f in C.HOURLY.glob(f"date=*/edition={e}/*.parquet"))
+                 for e in C.EDITIONS}
+        sizes = {e: s for e, s in sizes.items() if s > 0}
+        if not sizes:
+            return None
+        smallest = min(sizes, key=sizes.get)
+        dh = pd.read_parquet(C.HOURLY, columns=["date", "hour"],
+                             filters=[("edition", "=", smallest)]).drop_duplicates()
+    elif (SNAPSHOT / "coverage.parquet").exists():
+        dh = pd.read_parquet(SNAPSHOT / "coverage.parquet")
+    else:
         return None
-    sizes = {e: sum(f.stat().st_size for f in C.HOURLY.glob(f"date=*/edition={e}/*.parquet"))
-             for e in C.EDITIONS}
-    sizes = {e: s for e, s in sizes.items() if s > 0}
-    if not sizes:
-        return None
-    smallest = min(sizes, key=sizes.get)
-    dh = pd.read_parquet(C.HOURLY, columns=["date", "hour"],
-                         filters=[("edition", "=", smallest)]).drop_duplicates()
     dh["date"] = dh["date"].astype(str)
     return (dh.groupby("date")["hour"]
             .agg(hours="count", hours_utc=lambda s: ", ".join(f"{h:02d}" for h in sorted(s)))
             .reset_index())
 
 
+def small_or_big(small, big, columns, filters, titles):
+    """Read from the small top-articles table when it has every title asked for; else from
+    the full table (English daily views: ~780 MB to scan, several seconds)."""
+    if small.exists():
+        df = pd.read_parquet(small, columns=columns, filters=filters)
+        if set(titles) <= set(df["title"]) or not big.exists():
+            return df
+    return pd.read_parquet(big, columns=columns, filters=filters)
+
+
 @st.cache_data(ttl=600)
 def daily_series(edition, titles):
     """{title: [views per day]} over every day in the data, for sparklines."""
     titles = list(titles)
-    if not titles or not C.DAILY.exists():
+    if not titles or not (C.DAILY.exists() or source("top_daily").exists()):
         return {}
-    df = pd.read_parquet(C.DAILY, columns=["date", "title", "views"],
-                         filters=[("edition", "=", edition), ("title", "in", titles)])
+    df = small_or_big(source("top_daily"), C.DAILY, ["date", "title", "views"],
+                      [("edition", "=", edition), ("title", "in", titles)], titles)
     days = coverage()["date"].tolist() if coverage() is not None else sorted(df["date"].astype(str).unique())
     df["date"] = pd.to_datetime(df["date"]).dt.date.astype(str)
     wide = df.pivot_table(index="title", columns="date", values="views", aggfunc="sum")
@@ -141,14 +185,25 @@ def daily_series(edition, titles):
 
 @st.cache_data(ttl=600)
 def article_days(edition, title):
-    df = pd.read_parquet(C.TRENDING, columns=["date", "title", "views", "baseline", "score"],
-                         filters=[("edition", "=", edition), ("title", "=", title)])
+    df = small_or_big(source("top_daily"), C.TRENDING, ["date", "title", "views", "baseline", "score"],
+                      [("edition", "=", edition), ("title", "=", title)], [title])
+    df = df.dropna(subset=["score"])              # only the days with a trending score
     df["date"] = pd.to_datetime(df["date"])
     return df.sort_values("date")
 
 
 @st.cache_data(ttl=600)
 def article_hours(edition, title):
+    """Hourly views of one article: from the small top-articles table (instant), else from
+    the full hourly table (slow for English: ~3 GB to scan)."""
+    if source("top_hourly").exists():
+        df = pd.read_parquet(source("top_hourly"),
+                             filters=[("edition", "=", edition), ("title", "=", title)])
+        if not df.empty:
+            df["time"] = pd.to_datetime(df["date"].astype(str)) + pd.to_timedelta(df["hour"], unit="h")
+            return df.groupby("time")["views"].sum().reset_index()
+    if not C.HOURLY.exists():                       # deployed copy: only the snapshot
+        return pd.DataFrame({"time": pd.Series(dtype="datetime64[ns]"), "views": pd.Series(dtype="int64")})
     from src.explorer import article_hourly
     return article_hourly(edition, title).rename("views").reset_index()
 
@@ -156,7 +211,7 @@ def article_hours(edition, title):
 @st.cache_data(ttl=600)
 def metrics():
     """Latest value of each pipeline measurement (reports/metrics/metrics.jsonl)."""
-    path = C.METRICS / "metrics.jsonl"
+    path = source("metrics")
     if not path.exists():
         return {}
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]

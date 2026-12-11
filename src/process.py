@@ -227,7 +227,38 @@ def step_hours(spark):
         share.coalesce(1).write.mode("overwrite").parquet(str(C.HOUR_SHARE))
 
 
-STEPS = {"ingest": step_ingest, "daily": step_daily, "trending": step_trending, "hours": step_hours}
+def step_top_hourly(spark, depth=60):
+    """Hourly views (desktop + mobile) of the best `depth` trending articles per edition and
+    day: a small table for the dashboard and related() plots.
+
+    Looking one English article up in the hourly table reads ~3 GB (each hour file is a
+    single Parquet row group, so its min/max statistics cannot skip anything); this table
+    holds a few hundred articles and reads instantly.
+    """
+    scores = spark.read.parquet(str(C.TRENDING))
+    n_hours = len(common_hours(spark.read.parquet(str(C.HOURLY))))
+    min_views = max(5, round(C.MIN_VIEWS * n_hours / 24))
+    rank = Window.partitionBy("edition", "date").orderBy(F.desc("score"), F.desc("views"))
+    wanted = (scores.where((F.col("views") >= min_views) & ~F.col("suspected_bot"))
+              .withColumn("rank", F.row_number().over(rank)).where(F.col("rank") <= depth)
+              .select("edition", "title").distinct())
+    hourly = spark.read.parquet(str(C.HOURLY))
+    series = (hourly.join(F.broadcast(wanted), ["edition", "title"])
+              .groupBy("edition", "title", "date", "hour").agg(F.sum("views").alias("views")))
+    with timed("hourly series of the top articles"):
+        series.coalesce(1).write.mode("overwrite").parquet(str(C.TOP_HOURLY))
+    # their daily views on every day too (the baseline days have no score), for sparklines
+    daily = (spark.read.parquet(str(C.DAILY)).join(F.broadcast(wanted), ["edition", "title"])
+             .join(scores.select("edition", "date", "title", "baseline", "score"),
+                   ["edition", "date", "title"], "left")
+             .select("edition", "date", "title", "views", "baseline", "score"))
+    with timed("daily series of the top articles"):
+        daily.coalesce(1).write.mode("overwrite").parquet(str(C.TOP_DAILY))
+    record("top hourly", articles=wanted.count(), rows=spark.read.parquet(str(C.TOP_HOURLY)).count())
+
+
+STEPS = {"ingest": step_ingest, "daily": step_daily, "trending": step_trending,
+         "top_hourly": step_top_hourly, "hours": step_hours}
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)

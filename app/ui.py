@@ -4,6 +4,7 @@ Colours are semi-transparent or inherit the text colour, so the same components 
 Streamlit's light and dark themes. Every piece of text from Wikipedia goes through
 html.escape before it is put in HTML.
 """
+import re
 from html import escape
 
 import streamlit as st
@@ -84,6 +85,34 @@ h1, h2, h3 {letter-spacing: -0.01em;}
             white-space: nowrap;}
 .ed-item a:hover {text-decoration: underline;}
 .ed-item .x {font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ed);}
+/* edition explorer: top 3 */
+.podium3 {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;}
+@media (max-width: 900px) {.podium3 {grid-template-columns: 1fr;}}
+.pcard {border: 1px solid rgba(128,128,128,.2); border-radius: 18px; overflow: hidden;
+        background: rgba(128,128,128,.035); display: flex; flex-direction: column;
+        padding: 1.1rem 1.25rem 0; gap: .55rem; transition: border-color .15s, box-shadow .15s;}
+.pcard:hover {border-color: var(--ed); box-shadow: 0 6px 24px -12px var(--ed);}
+.p-top {display: flex; align-items: baseline; justify-content: space-between;}
+.p-rank {font-size: 2.4rem; font-weight: 800; line-height: 1; color: var(--ed);
+         font-variant-numeric: tabular-nums;}
+.p-rank::before {content: "#"; font-size: 1.1rem; opacity: .55; margin-right: .1rem;
+                 vertical-align: .9rem;}
+.p-when {font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; opacity: .55;}
+.p-title {font-size: 1.2rem; font-weight: 750; line-height: 1.25; color: inherit !important;
+          text-decoration: none !important;}
+.p-title:hover {color: var(--ed) !important;}
+.p-tags {display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; font-size: .82rem;}
+.p-lead {font-size: .86rem; line-height: 1.5; opacity: .78; margin: 0;
+         display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;}
+.p-stats {display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin-top: auto;
+          padding-top: .7rem; border-top: 1px solid rgba(128,128,128,.16);}
+.p-stats div {display: flex; flex-direction: column;}
+.p-stats span {font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; opacity: .55;}
+.p-stats b {font-size: 1.05rem; font-variant-numeric: tabular-nums;}
+.p-stats div:last-child b {color: var(--ed);}
+.p-spark {margin: .2rem -1.25rem 0;}
+.p-spark .spark {height: 52px; margin: 0;}
+
 .legend-dot {display: inline-block; width: .65rem; height: .65rem; border-radius: 50%;
              margin-right: .35rem; vertical-align: 0;}
 .footer {margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid rgba(128,128,128,.2);
@@ -167,7 +196,7 @@ def article_card(edition, row, eyebrow="", show_lead=True):
     """One trending article as a card: eyebrow, linked title, topic, lead, numbers."""
     title = escape(pretty(row["title"]))
     url = escape(wiki_url(edition, row["title"]))
-    lead = row.get("lead") or ""
+    lead = clean_lead(row.get("lead"))
     lead_html = f'<div class="c-lead">{escape(lead[:300])}</div>' if show_lead and lead else ""
     english = row.get("en_title")
     en_html = (f'<div class="muted">English: {escape(pretty(english))}</div>'
@@ -181,11 +210,34 @@ def article_card(edition, row, eyebrow="", show_lead=True):
             f'<span><b>×{row["score"]:.1f}</b> usual</span></div></div>')
 
 
-def podium_card(edition, row):
-    colors = {1: "#d4a017", 2: "#9ca3af", 3: "#b45309"}
-    card = article_card(edition, row, eyebrow=f"#{int(row['rank'])} trending")
-    return card.replace('<div class="card">',
-                        f'<div class="card" style="--accent:{colors.get(int(row["rank"]), "#0e7490")}">', 1)
+def clean_lead(text):
+    """Lead paragraph without the pronunciation guide: "Name ( / ˈeɪmən / ; 3 December…)"
+    becomes "Name (3 December…)"; an empty "( )" left behind is removed."""
+    text = re.sub(r"\(\s*/[^/()]*/\s*[;,]?\s*", "(", text or "")
+    text = re.sub(r"\(\s*\)\s*", "", text)
+    return re.sub(r"\s{2,}", " ", text).strip()
+
+
+def podium_card(edition, row, color, spark_values=(), highlight=None, when=""):
+    """Top-3 card: big rank in the edition's colour, title, topic, lead, numbers, week line."""
+    url = escape(wiki_url(edition, row["title"]))
+    lead = clean_lead(row.get("lead"))
+    lead_html = f'<p class="p-lead">{escape(lead[:320])}</p>' if lead else ""
+    english = row.get("en_title")
+    en_html = (f'<span class="muted">· {escape(pretty(english))}</span>'
+               if isinstance(english, str) and english and edition != "en" else "")
+    stats = "".join(f'<div><span>{label}</span><b>{value}</b></div>' for label, value in [
+        ("Views", fmt_int(row["views"])), ("Usual", fmt_int(row["baseline"])),
+        ("Jump", f'×{row["score"]:,.0f}' if row["score"] >= 10 else f'×{row["score"]:.1f}')])
+    return (f'<article class="pcard" style="--ed:{color}">'
+            f'<div class="p-top"><span class="p-rank">{int(row["rank"])}</span>'
+            f'<span class="p-when">{escape(when)}</span></div>'
+            f'<a class="p-title" href="{url}" target="_blank" rel="noopener">'
+            f'{escape(pretty(row["title"]))}</a>'
+            f'<div class="p-tags">{chip(row.get("topic") or "(not scraped)")}{en_html}</div>'
+            f'{lead_html}<div class="p-stats">{stats}</div>'
+            f'<div class="p-spark">{sparkline(list(spark_values), color, highlight, height=52)}</div>'
+            f'</article>')
 
 
 def grid(cards, cls=""):
