@@ -1,0 +1,12 @@
+# data never goes in the repository (see data/README.md)
+data/*
+!data/README.md
+spark-events/
+spark-warehouse/
+metastore_db/
+derby.log
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.env
+.venv/

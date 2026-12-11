@@ -1,0 +1,29 @@
+# Look of the dashboard (app/dashboard.py). Streamlit reads this file automatically.
+
+[theme]
+primaryColor = "#0e7490"
+baseRadius = "medium"
+showSidebarBorder = true
+
+[theme.light]
+primaryColor = "#0e7490"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f2f6f8"
+textColor = "#16212b"
+
+[theme.dark]
+primaryColor = "#22b8cf"
+backgroundColor = "#0e1117"
+secondaryBackgroundColor = "#161c26"
+textColor = "#e6edf3"
+
+[server]
+# only this computer can open the app; remove to show it to others on the network
+address = "localhost"
+
+[client]
+# hide the developer menu and Deploy button: this is a product, not a notebook
+toolbarMode = "viewer"
+
+[browser]
+gatherUsageStats = false

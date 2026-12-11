@@ -1,0 +1,116 @@
+== Physical Plan ==
+AdaptiveSparkPlan (20)
++- HashAggregate (19)
+   +- Exchange (18)
+      +- HashAggregate (17)
+         +- Project (16)
+            +- BroadcastHashJoin LeftAnti BuildRight (15)
+               :- Project (11)
+               :  +- BroadcastHashJoin LeftAnti BuildRight (10)
+               :     :- Project (6)
+               :     :  +- Project (5)
+               :     :     +- Project (4)
+               :     :        +- Filter (3)
+               :     :           +- Project (2)
+               :     :              +- Scan text  (1)
+               :     +- BroadcastExchange (9)
+               :        +- Filter (8)
+               :           +- Scan ExistingRDD (7)
+               +- BroadcastExchange (14)
+                  +- Filter (13)
+                     +- Scan ExistingRDD (12)
+
+
+(1) Scan text 
+Output [2]: [value#0, file_path#31]
+Batched: false
+Location: InMemoryFileIndex [file:/C:/Users/IGIRIMPUHWE Dositha/Desktop/wikipedia/data/bronze/pageviews]
+PushedFilters: [IsNotNull(value)]
+ReadSchema: struct<value:string>
+
+(2) Project
+Output [2]: [value#0, knownnotnull(named_struct(file_path, file_path#31)) AS _metadata#2]
+Input [2]: [value#0, file_path#31]
+
+(3) Filter
+Input [2]: [value#0, _metadata#2]
+Condition : ((((isnotnull(value#0) AND split(value#0,  , -1)[0] IN (en,sw,fr,en.m,sw.m,fr.m)) AND isnotnull(cast(split(value#0,  , -1)[2] as int))) AND NOT (regexp_replace(coalesce(static_invoke(UrlCodec.decode(regexp_replace(split(value#0,  , -1)[1], \+, %2B, 1), false)), split(value#0,  , -1)[1]),  , _, 1) = )) AND NOT (regexp_replace(coalesce(static_invoke(UrlCodec.decode(regexp_replace(split(value#0,  , -1)[1], \+, %2B, 1), false)), split(value#0,  , -1)[1]),  , _, 1) = -))
+
+(4) Project
+Output [5]: [split(value#0,  , -1)[0] AS code#5, split(value#0,  , -1)[1] AS raw_title#6, cast(split(value#0,  , -1)[2] as int) AS views#7, regexp_extract(_metadata#2.file_path, pageviews-(\d{8})-, 1) AS ymd#8, cast(regexp_extract(_metadata#2.file_path, pageviews-\d{8}-(\d{2}), 1) as int) AS hour#9]
+Input [2]: [value#0, _metadata#2]
+
+(5) Project
+Output [6]: [cast(gettimestamp(ymd#8, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date) AS date#10, hour#9, regexp_replace(code#5, \.m$, , 1) AS edition#11, CASE WHEN EndsWith(code#5, .m) THEN mobile ELSE desktop END AS platform#12, regexp_replace(coalesce(static_invoke(UrlCodec.decode(regexp_replace(raw_title#6, \+, %2B, 1), false)), raw_title#6),  , _, 1) AS title#13, views#7]
+Input [5]: [code#5, raw_title#6, views#7, ymd#8, hour#9]
+
+(6) Project
+Output [7]: [date#10, hour#9, edition#11, platform#12, title#13, views#7, CASE WHEN Contains(title#13, :) THEN lower(substring_index(title#13, :, 1)) END AS prefix#14]
+Input [6]: [date#10, hour#9, edition#11, platform#12, title#13, views#7]
+
+(7) Scan ExistingRDD
+Output [2]: [edition#15, prefix#16]
+Arguments: [edition#15, prefix#16], MapPartitionsRDD[4] at applySchemaToPythonRDD at DirectMethodHandleAccessor.java:103, ExistingRDD, UnknownPartitioning(0)
+
+(8) Filter
+Input [2]: [edition#15, prefix#16]
+Condition : (isnotnull(edition#15) AND isnotnull(prefix#16))
+
+(9) BroadcastExchange
+Input [2]: [edition#15, prefix#16]
+Arguments: HashedRelationBroadcastMode(List(input[0, string, false], input[1, string, false]),false), [plan_id=57]
+
+(10) BroadcastHashJoin
+Left keys [2]: [edition#11, prefix#14]
+Right keys [2]: [edition#15, prefix#16]
+Join type: LeftAnti
+Join condition: None
+
+(11) Project
+Output [6]: [date#10, hour#9, edition#11, platform#12, title#13, views#7]
+Input [7]: [date#10, hour#9, edition#11, platform#12, title#13, views#7, prefix#14]
+
+(12) Scan ExistingRDD
+Output [2]: [edition#17, title#18]
+Arguments: [edition#17, title#18], MapPartitionsRDD[9] at applySchemaToPythonRDD at DirectMethodHandleAccessor.java:103, ExistingRDD, UnknownPartitioning(0)
+
+(13) Filter
+Input [2]: [edition#17, title#18]
+Condition : (((NOT (title#18 = ) AND NOT (title#18 = -)) AND isnotnull(edition#17)) AND isnotnull(title#18))
+
+(14) BroadcastExchange
+Input [2]: [edition#17, title#18]
+Arguments: HashedRelationBroadcastMode(List(input[0, string, false], input[1, string, false]),false), [plan_id=61]
+
+(15) BroadcastHashJoin
+Left keys [2]: [edition#11, title#13]
+Right keys [2]: [edition#17, title#18]
+Join type: LeftAnti
+Join condition: None
+
+(16) Project
+Output [6]: [edition#11, title#13, date#10, hour#9, platform#12, views#7]
+Input [6]: [date#10, hour#9, edition#11, platform#12, title#13, views#7]
+
+(17) HashAggregate
+Input [6]: [edition#11, title#13, date#10, hour#9, platform#12, views#7]
+Keys [5]: [date#10, hour#9, edition#11, platform#12, title#13]
+Functions [1]: [partial_sum(views#7)]
+Aggregate Attributes [1]: [sum#29L]
+Results [6]: [date#10, hour#9, edition#11, platform#12, title#13, sum#30L]
+
+(18) Exchange
+Input [6]: [date#10, hour#9, edition#11, platform#12, title#13, sum#30L]
+Arguments: hashpartitioning(date#10, hour#9, edition#11, platform#12, title#13, 16), ENSURE_REQUIREMENTS, [plan_id=66]
+
+(19) HashAggregate
+Input [6]: [date#10, hour#9, edition#11, platform#12, title#13, sum#30L]
+Keys [5]: [date#10, hour#9, edition#11, platform#12, title#13]
+Functions [1]: [sum(views#7)]
+Aggregate Attributes [1]: [sum(views#7)#26L]
+Results [6]: [date#10, hour#9, edition#11, platform#12, title#13, sum(views#7)#26L AS views#19L]
+
+(20) AdaptiveSparkPlan
+Output [6]: [date#10, hour#9, edition#11, platform#12, title#13, views#19L]
+Arguments: isFinalPlan=false
+
