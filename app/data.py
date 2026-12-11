@@ -229,9 +229,27 @@ def explorer():
     return Explorer()
 
 
+def restart_spark():
+    """Throw away the cached Spark session (e.g. its temporary files were deleted)."""
+    try:
+        old = explorer()
+        if old._spark is not None:
+            old._spark.stop()
+    except Exception:                    # already broken: nothing more to stop
+        pass
+    explorer.clear()
+
+
 @st.cache_data(show_spinner=False)
 def related(edition, title, k, min_views, same_edition):
-    return explorer().related(edition, title, k=k, min_views=min_views, same_edition=same_edition)
+    """related() in Spark; if the long-lived session has broken, start a new one and retry."""
+    try:
+        return explorer().related(edition, title, k=k, min_views=min_views, same_edition=same_edition)
+    except ValueError:                   # our own message (e.g. too few views): no retry
+        raise
+    except Exception:
+        restart_spark()
+        return explorer().related(edition, title, k=k, min_views=min_views, same_edition=same_edition)
 
 
 __all__ = ["C", "TOPIC_ORDER", "TOPIC_COLORS", "NOT_SCRAPED"]

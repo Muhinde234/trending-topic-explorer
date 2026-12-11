@@ -2,6 +2,7 @@
 data/*
 !data/README.md
 spark-events/
+spark-tmp/
 spark-warehouse/
 metastore_db/
 derby.log

@@ -88,8 +88,10 @@ class Explorer:
                         F.log1p(F.col("v") / F.col("total") * 1e6).alias("x"))
                 .cache())
             if self._hours is None:
-                self._hours = (self.spark.read.parquet(str(C.HOURLY))
-                               .select("date", "hour").distinct().count())
+                # every hour in the data, counted on the edition already being read (every
+                # downloaded hour has views in each edition); counting over the whole table
+                # scanned all 259 million rows
+                self._hours = hourly.select("date", "hour").distinct().count()
         return self._series[edition]
 
     def related(self, edition, title, k=10, min_views=100, same_edition=True):

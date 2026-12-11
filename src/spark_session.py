@@ -40,10 +40,17 @@ def get_spark(app="a2-group3", memory=None):
                .config("spark.sql.shuffle.partitions", os.environ.get("SPARK_SHUFFLE", "16"))
                # write only the partitions a job touches, keep the others
                .config("spark.sql.sources.partitionOverwriteMode", "dynamic"))
-    events = Path(os.environ.get("SPARK_EVENTS", Path(__file__).resolve().parent.parent / "spark-events"))
+    root = Path(__file__).resolve().parent.parent
+    events = Path(os.environ.get("SPARK_EVENTS", root / "spark-events"))
     events.mkdir(exist_ok=True)
+    # shuffle and spill files in the project, one folder per run, not in the shared %TEMP%:
+    # cleaning up after a crashed run (they can reach 13 GB) can then never delete the files
+    # of another Spark that is still running, such as the dashboard's
+    scratch = Path(os.environ.get("SPARK_LOCAL_DIR", root / "spark-tmp")) / f"{app}-{os.getpid()}"
+    scratch.mkdir(parents=True, exist_ok=True)
     builder = (builder.config("spark.eventLog.enabled", "true")
-               .config("spark.eventLog.dir", events.resolve().as_uri()))
+               .config("spark.eventLog.dir", events.resolve().as_uri())
+               .config("spark.local.dir", str(scratch)))
     spark = builder.getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
     return spark

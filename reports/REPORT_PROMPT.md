@@ -142,7 +142,14 @@ Results of the run:
 
 Query plans are saved in `reports/metrics/plans/` (`ingest.txt`, `daily.txt`,
 `trending_window.txt`); every timing and size in `reports/metrics/metrics.jsonl`; Spark event
-logs in `spark-events/`. `[SPARK UI SCREENSHOTS]` to be added.
+logs in `spark-events/`. **Spark UI screenshots** (from the History Server, which replays the
+event logs) are in `reports/figures/spark_ui/`, with captions in its README. Key facts from
+them: the successful ingest's text scan read **666,197,446 lines**, the filter kept
+**272,709,889** for our 6 codes, the broadcast anti-joins left **259,529,055**, then a single
+Exchange and **259,529,009** rows written; its stage 2 read **5.6 GiB** in 57 tasks (11 min)
+and wrote **one 5.9 GiB shuffle**. The crashed run wrote **two 6.2 GiB shuffles** (stages 2
+and 4) and failed in stage 7 with `TASK_WRITE_FAILED` (disk full). Suggested figures for the
+report: `04_ingest_sql_plan.png` and the pair `08_crashed_run_stages.png` / `03_ingest_stages.png`.
 
 **Scale story (use it in the "thinking about scale" section):**
 - The **first full run crashed: the disk filled with 13 GB of shuffle spill** ("There is not
@@ -281,6 +288,22 @@ Swahili's exact peak hour (small numbers); local time assumes the main country.
   - **About the data**: sizes, timings, hours downloaded, method.
 
   The look: light and dark themes, and one colour per edition everywhere.
+- **`related()` examples** (117 hours): English, **Eamonn Holmes** → Ruth Langsford (his
+  former wife, r = 0.984), Burwood Park (0.960), Isabel Webster (GB News presenter, 0.954),
+  St Malachy's College (his school, 0.954), Fiona Phillips (former co-presenter, 0.937),
+  Gloria Hunniford (0.895): readers moved from his page to the people and places in his life.
+  Swahili, **Jenerali Ulimwengu** → Baraza la Mitihani la Tanzania (exam council, 0.439),
+  Agape Gospel Band (0.408), Nembo ya Tanzania (national emblem, 0.321), Dar es Salaam
+  (0.305), Samia Suluhu Hassan (0.233): weaker, as expected with small numbers.
+  Time: first call per edition 95 s (Swahili) to 177 s (English), because Spark reads that
+  edition's hourly data and builds the series; later calls in the same edition ~10 s.
+- **Dashboard performance**: looking up one English article in the hourly table read ~3 GB
+  (each hour file is one Parquet row group, so min/max statistics cannot skip anything). A
+  Spark step now writes small tables with the hourly and daily series of the ~300 best
+  trending articles (93 KB and 30 KB, built in about 2.5 min): article pages load in under a
+  second. A 296 KB snapshot of the small result tables is committed to git so that the
+  online (Streamlit Cloud) copy works without the 6 GB of data; only `related()` needs the
+  full data and runs locally.
 - Shown for **3 editions × 2 dates** as the brief asks (en, sw, fr × 9 and 10 Dec), also in
   `notebooks/05_explorer.ipynb`. `[ADD 1–2 DASHBOARD SCREENSHOTS AND A related() EXAMPLE]`
 
@@ -297,8 +320,8 @@ Swahili's exact peak hour (small numbers); local time assumes the main country.
   (9,114,669 → 8,778,777, −3.7%).
 - Notebook 02 counts one edition-hour's views in plain Python straight from the raw file and
   compares with Spark. `[RESULT TO ADD AFTER RUNNING THE NOTEBOOK]`
-- `related()` has an independent check: the same correlation from dense pandas series
-  (`check_correlation`). `[RESULT TO ADD]`
+- `related()` has an independent check: the same correlation recomputed in pandas from dense
+  series (every hour filled in): **r = 0.984 in both** for Eamonn Holmes vs Ruth Langsford.
 - Data checks by eye that led to fixes: Armenian special pages showing up on the Amharic
   wiki in an early test (now filtered); the zero-baseline problem on English (now the floor);
   "Peak ÷ quietest" was ×298 million because missing hours counted as 0 views (fixed: only

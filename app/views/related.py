@@ -42,11 +42,18 @@ def render():
 
     key = (edition, target, int(k), int(min_views), same)
     if st.button("Find related articles", type="primary"):
-        with st.spinner("Spark is computing correlations (the first run also starts Spark)..."):
+        with st.spinner("Spark is computing correlations. The first run starts Spark and reads "
+                        "the edition's hourly data: up to a few minutes for English."):
             try:
                 st.session_state["related"] = (key, D.related(*key))
-            except Exception as e:          # Spark missing or misconfigured: say so, keep the page
-                st.error(f"Spark could not run: {e}")
+            except ValueError as e:          # e.g. the article has too few views for a series
+                ui.note(str(e))
+                return
+            except Exception as e:           # Spark failed twice: short message, details folded
+                st.error("Spark could not compute this. Press the button again; if it keeps "
+                         "failing, restart the dashboard.")
+                with st.expander("Technical details"):
+                    st.code(str(e)[:3000])
                 return
     saved = st.session_state.get("related")
     if not saved or saved[0] != key:
