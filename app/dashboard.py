@@ -10,9 +10,18 @@ from pathlib import Path
 
 import streamlit as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = str(Path(__file__).resolve().parent.parent)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-from app import data as D                                            # noqa: E402
+# Streamlit re-runs this file on every click but keeps imported modules in memory. After a
+# code update (a git pull on Streamlit Cloud, an edit here) it would mix old copies of
+# src/ and app/ with new ones ("module 'src.config' has no attribute ..."). Dropping our own
+# modules makes every run import the current code; libraries stay loaded, so it stays fast.
+for name in [m for m in sys.modules if m in ("src", "app") or m.startswith(("src.", "app."))]:
+    del sys.modules[name]
+
+from app import data as D                                           # noqa: E402
 from app import ui                                                   # noqa: E402
 from app.views import about, edition, overview, questions, related   # noqa: E402
 
@@ -42,6 +51,9 @@ nav = st.navigation({"Explore": explore, "Questions": insights,
 
 with st.sidebar:
     st.caption("Editions: " + ", ".join(D.label(e) for e in D.C.EDITIONS))
+    if D.using_snapshot():
+        st.caption(":material/inventory_2: Snapshot of our results (6 to 10 Dec 2026). "
+                   "The full pipeline runs locally.")
     if st.button("Reload data", icon=":material/refresh:",
                  help="Read the tables again after re-running the pipeline"):
         st.cache_data.clear()

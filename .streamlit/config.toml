@@ -17,10 +17,6 @@ backgroundColor = "#0e1117"
 secondaryBackgroundColor = "#161c26"
 textColor = "#e6edf3"
 
-[server]
-# only this computer can open the app; remove to show it to others on the network
-address = "localhost"
-
 [client]
 # hide the developer menu and Deploy button: this is a product, not a notebook
 toolbarMode = "viewer"

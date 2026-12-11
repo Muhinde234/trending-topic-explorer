@@ -12,6 +12,12 @@ def render():
     st.caption("Articles whose hourly views rise and fall with the chosen one: Pearson "
                "correlation of each article's share of its edition's views, hour by hour, "
                "computed in Spark over every hourly series.")
+    if not D.full_data():
+        ui.note("Read together runs Spark over every hourly series (3.5 GB for the three "
+                "editions), so it only works where the full data is: on our computer, with "
+                "`streamlit run app/dashboard.py` after the pipeline. This online copy holds a "
+                "small snapshot of the results.")
+        return
     top = D.top20()
     if top is None:
         ui.note("No trending list yet: run `python -m src.process`, then press Reload data.")

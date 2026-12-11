@@ -61,6 +61,21 @@ ex.trending("sw", "2026-12-05", k=10)     # top articles with topic, lead and vi
 ex.related("sw", "Simba_S.C.")            # articles whose hourly views move with it
 ```
 
+### The deployed dashboard
+
+The data never goes in git, so the online copy (Streamlit Community Cloud) reads a small
+snapshot of the results in `app/snapshot/` (about 300 KB: top 20 lists, the 200 scraped
+articles, hour shares, hourly and daily series of the best trending articles). After every
+pipeline run:
+
+```bash
+python -m src.snapshot
+git add app/snapshot && git commit -m "Update dashboard snapshot" && git push
+```
+
+Everything works online except "Read together", which runs Spark over the full hourly data
+and therefore only runs locally.
+
 ### The dashboard
 
 ```bash
