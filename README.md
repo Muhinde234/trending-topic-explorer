@@ -107,7 +107,7 @@ hourly data are 3.5 GB.
 **Online copy.** The data never go into git, so the deployed app (Streamlit Community Cloud)
 reads a 300 KB snapshot of the results in `app/snapshot/`. After every pipeline run:
 `python -m src.snapshot`, then commit `app/snapshot/`. Everything works online except
-Read together, which needs the full hourly data and runs locally.
+Read together, which needs the full hourly data  and runs locally.
 
 ## Method in short
 
